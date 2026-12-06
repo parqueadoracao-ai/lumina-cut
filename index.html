@@ -685,7 +685,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
       <div><span>Aninhar selecionados</span><kbd>botão direito › Aninhar</kbd></div>
       <div><span>Abrir aninhado</span><kbd>duplo clique no take</kbd></div>
       <div><span>Zoom automático</span><kbd>Z</kbd></div>
-      <div><span>Zoom In / Zoom Out no take selecionado</span><kbd>&lt; / &gt;</kbd></div>
+      <div><span>Zoom In / Zoom Out no take selecionado</span><kbd>&lt; / &gt; (sem Shift)</kbd></div>
       <div><span>Selecionar vários arquivos na mídia</span><kbd>Shift (intervalo) · Ctrl/Cmd (um a um)</kbd></div>
       <div><span>Marcador no clipe</span><kbd>Shift+M</kbd></div>
       <div><span>Menu do clipe</span><kbd>botão direito</kbd></div>
@@ -802,6 +802,14 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
     <div class="note">Tudo pode ser desfeito com Ctrl+Z (Mac: Cmd+Z). Faixas trancadas não são mexidas.</div>
   </div>
 </div>
+<div id="scnOv" class="overlay" hidden style="background:rgba(8,7,12,.72);z-index:70"><div class="stCard" style="width:min(520px,94vw)">
+  <div class="stHead"><div><h1>🎬 Detecção de cenas</h1><p id="scnSub"></p></div></div>
+  <div class="row2" style="margin-bottom:10px"><label style="min-width:110px">Sensibilidade</label><div class="seg" id="scnSens" style="flex:1"><button data-ss="low" title="Só trocas bem marcadas">Baixa</button><button data-ss="mid" title="Recomendado">Média</button><button data-ss="high" title="Pega também trocas suaves (pode cortar em movimentos rápidos)">Alta</button></div></div>
+  <div class="pbar"><div id="scnBar" style="height:100%;width:0;background:linear-gradient(90deg,#7c5cf0,#4fd1c5)"></div></div>
+  <div class="note" id="scnNote" style="margin-top:8px"></div>
+  <div class="row2" style="justify-content:flex-end;gap:8px;margin-top:12px"><button id="scnCancel">Cancelar</button><button id="scnGo" class="primary">Detectar e cortar</button></div>
+  <div class="note" style="margin-top:10px">Analisa o take, acha cada troca de cena e corta ali (o áudio vinculado é cortado junto). Ctrl+Z (Mac: Cmd+Z) desfaz.</div>
+</div></div>
 <div id="ctx" hidden></div>
 <div id="cinfo"></div>
 <div id="toast"></div>
@@ -1773,6 +1781,7 @@ document.addEventListener('keydown',e=>{
   if(!$('#colOv').hidden){if(e.key==='Escape')colClose(false);return;}
   if(!$('#subOv').hidden&&e.key==='Escape'){subClose();return;}
   if(!$('#capOv').hidden){if(e.key==='Escape')$('#capOv').hidden=true;return;}
+  if(!$('#scnOv').hidden){if(e.key==='Escape')$('#scnCancel').click();return;}
   if(!$('#renOv').hidden||!$('#nameOv').hidden)return;
   if(!$('#orgOv').hidden){if(!e.target.closest('input,select,textarea')&&(e.key==='Escape'||comboOf(e)==='g')){e.preventDefault();$('#orgOv').hidden=true;}return;}
   if(S.zoomEdit&&e.key==='Escape'){endZoomEdit();return;}
@@ -1781,7 +1790,7 @@ document.addEventListener('keydown',e=>{
   if(!$('#ctx').hidden&&e.key==='Escape'){closeCtx();return;}
   if(!P||!$('#start').hidden||S.exporting||!$('#expOv').hidden)return;
   if(e.target.closest('input:not([type=range]),select,textarea'))return;
-  const a=KEYMAP[comboOf(e)];if(!a)return;
+  const a=zoomKey(e)||KEYMAP[comboOf(e)];if(!a)return;
   e.preventDefault();if(e.repeat&&!['prevFrame','nextFrame','prevClip','nextClip','back1s','fwd1s','zoomIn','zoomOut'].includes(a))return;
   ACT[a]();
 });
@@ -3240,6 +3249,7 @@ function openCtx(c,x,y){
     it('nest',`Aninhar selecionados (${S.sel.size})…`,'')+'<hr>'+
     it('cut','Cortar na agulha','K',!inside)+it('rename','Renomear…','R')+
     it('cmark','Marcador no clipe (na agulha)','Shift+M',!(S.time>=c.start&&S.time<cEnd(c)))+
+    (vid&&!c.text&&!c.nest&&(mediaById(c.mediaId)||{}).type==='video'?'<hr>'+it('scenes','🎬 Detectar cenas (corta em cada troca de cena)',''):'')+
     (vid&&!c.text&&!c.nest?'<hr>'+it('zoom',c.zoom?'Editar zoom automático…':'Zoom automático…','Z')+(c.zoom?it('zoomdel','Excluir zoom automático',''):''):'')+
     (vid?'<hr>'+it('mcopy','Copiar Motion','Ctrl+Shift+C')+it('mpaste','Colar Motion','Ctrl+Shift+V',!S.motionClip):'')+
     '<hr>'+it('link',linked?'Desvincular áudio e vídeo':'Vincular selecionados','Ctrl+L',!linked&&S.sel.size<2)+
@@ -3281,7 +3291,7 @@ $('#ctx').addEventListener('click',e=>{
     ({in:()=>{pause();seek(t);setIO('in');},out:()=>{pause();seek(t);setIO('out');},clrio:clearIO,mark:()=>{pause();seek(t);addMarker();},
       desel:()=>{S.sel.clear();clearKfSel();paintSel();},selall:()=>ACT.selAll()})[tb.dataset.tx]();return;}
   const b=e.target.closest('[data-cx]');if(!b||b.disabled)return;const c=clipById($('#ctx').dataset.cid);closeCtx();if(!c)return;
-  ({relink:()=>relinkOne(c.mediaId),zoom:()=>startZoomEdit(c),opennest:()=>openNest(c),nest:nestSelection,
+  ({scenes:()=>detectScenes(c),relink:()=>relinkOne(c.mediaId),zoom:()=>startZoomEdit(c),opennest:()=>openNest(c),nest:nestSelection,
     zoomdel:()=>{pushHist();delete c.zoom;if(S.zoomEdit===c.id)endZoomEdit();afterEdit();toast('Zoom automático excluído');},cut:cutAtPlayhead,rename:()=>renameClip(c),cmark:addClipMarker,mcopy:copyMotion,mpaste:pasteMotion,link:toggleLink,
     gostart:()=>{pause();seek(c.start);},goend:()=>{pause();seek(cEnd(c)-1/P.fps);},
     showmedia:()=>{const m=mediaById(c.mediaId);if(!m)return;mediaSel=m.id;openFolders.add(m.folder||'inbox');showTab('media');renderMedia();const el=$(`.mi[data-mid="${m.id}"]`);if(el)el.scrollIntoView({block:'center'});},
@@ -4238,12 +4248,81 @@ function insertMany(ids,trackId,t){
 }
 /* ---- 2.3: < Zoom In e > Zoom Out no take selecionado ---- */
 function quickZoom(mode){
-  if(!P)return;const list=[...S.sel].map(clipById).filter(c=>c&&!c.text&&!c.nest&&trackById(c.trackId).type==='video'&&!trackById(c.trackId).locked&&(mediaById(c.mediaId)||{}).type!=='audio');
+  if(!P)return;const ok=c=>c&&!c.text&&!c.nest&&trackById(c.trackId).type==='video'&&!trackById(c.trackId).locked&&(mediaById(c.mediaId)||{}).type!=='audio';
+  let list=[...S.sel].map(clipById).filter(ok);
+  if(!list.length){for(const tr of vTracks().slice().reverse()){if(!tr.visible)continue;const k=P.clips.find(x=>x.trackId===tr.id&&S.time>=x.start&&S.time<cEnd(x)&&ok(x));if(k){list=[k];break;}}}
   if(!list.length){toast('Selecione um take de vídeo ou imagem para o zoom',true);return;}
   pushHist();for(const c of list){c.zoom=ZDEF(mode);refreshZTag(c);}
   markDirty();if(S.zoomEdit&&list.some(c=>c.id===S.zoomEdit))paintZoomBar();requestDraw();
   toast(`Zoom ${mode==='in'?'In':'Out'} em ${list.length>1?list.length+' takes':'1 take'}`);
 }
+
+
+/* ---- 2.3: teclas < e > (Zoom In / Zoom Out) em qualquer teclado ---- */
+function zoomKey(e){
+  if(e.ctrlKey||e.metaKey||e.altKey)return null;
+  const k=e.key,c=e.code||'';
+  if(k==='<'||k===',')return'zIn';if(k==='>'||k==='.')return'zOut';
+  if(c==='IntlBackslash')return e.shiftKey?'zOut':'zIn';
+  if(c==='Comma')return'zIn';if(c==='Period')return'zOut';
+  return null;
+}
+/* ---- 2.3: Detecção de cenas (botão direito no take) ---- */
+let scnClip=null,scnRun=false,scnStop=false;S.scnSens=(()=>{try{return localStorage.getItem('lc_scn')||'mid';}catch(e){return'mid';}})();
+function paintScn(){$$('#scnSens [data-ss]').forEach(b=>b.classList.toggle('on',b.dataset.ss===S.scnSens));}
+function detectScenes(c){
+  if(!c||!mediaById(c.mediaId)||RT.media.get(c.mediaId)?.state!=='ok'){toast('A mídia deste take não está carregada',true);return;}
+  if(trackById(c.trackId).locked){toast('Faixa trancada',true);return;}
+  pause();scnClip=c.id;scnStop=false;
+  $('#scnSub').textContent=`${clipLabel(c)} · ${fmtDur(c.dur)}`;$('#scnBar').style.width='0';$('#scnNote').textContent='Escolha a sensibilidade e clique em Detectar e cortar.';
+  $('#scnGo').disabled=false;$('#scnSens').style.pointerEvents='';paintScn();$('#scnOv').hidden=false;
+}
+function scnSeek(v,t){return new Promise(res=>{let done=false;const fin=()=>{if(done)return;done=true;v.removeEventListener('seeked',fin);res();};v.addEventListener('seeked',fin);v.currentTime=t;setTimeout(fin,3000);});}
+function scnSig(v,g){g.drawImage(v,0,0,48,27);const d=g.getImageData(0,0,48,27).data,o=new Float32Array(48*27*3);for(let i=0,j=0;i<d.length;i+=4){o[j++]=d[i];o[j++]=d[i+1];o[j++]=d[i+2];}return o;}
+function scnDiff(a,b){let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length;}
+async function scnGo(){
+  const c=clipById(scnClip);if(!c||scnRun)return;const r=RT.media.get(c.mediaId);if(!r||!r.url){toast('Mídia não carregada',true);return;}
+  scnRun=true;scnStop=false;$('#scnGo').disabled=true;$('#scnSens').style.pointerEvents='none';
+  const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=r.url;$('#hiddenMedia').append(v);
+  const cv=document.createElement('canvas');cv.width=48;cv.height=27;const g=cv.getContext('2d',{willReadFrequently:true});
+  const fr=1/P.fps,step=Math.max(fr,.2),a=c.in,b=c.in+c.dur,cuts=[];
+  const K={low:[38,4],mid:[26,3],high:[16,2.2]}[S.scnSens]||[26,3];
+  try{
+    await new Promise((res,rej)=>{if(v.readyState>=1)res();else{v.onloadedmetadata=res;v.onerror=()=>rej(new Error('não foi possível ler o vídeo'));}});
+    let prev=null,pt=a,hist=[];
+    for(let t=a;t<b-fr/2;t+=step){
+      if(scnStop)break;
+      await scnSeek(v,t);const s=scnSig(v,g);
+      if(prev){const d=scnDiff(prev,s),avg=hist.length?hist.reduce((x,y)=>x+y,0)/hist.length:0;
+        if(d>K[0]&&d>avg*K[1]+4){
+          /* refina até o quadro exato da troca */
+          let lo=pt,hi=t,sLo=prev;
+          while(hi-lo>fr*1.5){const mid=lo+(hi-lo)/2;await scnSeek(v,mid);const sm=scnSig(v,g);if(scnDiff(sLo,sm)>K[0]*.6){hi=mid;}else{lo=mid;sLo=sm;}}
+          const ct=q(c.start+(hi-a));if(ct>c.start+fr*2&&ct<cEnd(c)-fr*2&&(!cuts.length||ct-cuts[cuts.length-1]>fr*3))cuts.push(ct);
+          hist=[];}
+        else{hist.push(d);if(hist.length>8)hist.shift();}}
+      prev=s;pt=t;
+      $('#scnBar').style.width=((t-a)/(b-a)*100)+'%';$('#scnNote').textContent=`Analisando ${fmtDur(t-a)} de ${fmtDur(b-a)} · ${cuts.length} troca(s) de cena`;
+    }
+  }catch(e){toast('Erro na detecção: '+e.message,true);}
+  v.removeAttribute('src');v.load();v.remove();scnRun=false;
+  if(scnStop){$('#scnOv').hidden=true;toast('Detecção cancelada');return;}
+  $('#scnOv').hidden=true;
+  if(!cuts.length){toast('Nenhuma troca de cena encontrada neste take');return;}
+  pushHist();
+  const ids=new Set(groupIds(c.id,false));
+  for(const t of cuts){const gmap=new Map();
+    for(const x of [...P.clips]){if(!ids.has(x.id)||!(t>x.start+fr/2&&t<cEnd(x)-fr/2))continue;
+      let ng=null;if(x.g){if(!gmap.has(x.g))gmap.set(x.g,uid());ng=gmap.get(x.g);}
+      const nc={...structuredClone(x),id:uid(),start:t,in:x.in+(t-x.start),dur:cEnd(x)-t,g:ng,xIn:0};delete nc.zoom;
+      P.clips.push(nc);ids.add(nc.id);x.dur=t-x.start;x.xOut=0;}}
+  afterEdit();toast(`${cuts.length} troca(s) de cena · take cortado em ${cuts.length+1} partes`);
+}
+(function(){
+  $('#scnSens').addEventListener('click',e=>{const b=e.target.closest('[data-ss]');if(!b)return;S.scnSens=b.dataset.ss;try{localStorage.setItem('lc_scn',S.scnSens);}catch(x){}paintScn();});
+  $('#scnGo').onclick=scnGo;
+  $('#scnCancel').onclick=()=>{if(scnRun){scnStop=true;}else $('#scnOv').hidden=true;};
+})();
 
 /* ícones e início */
 $$('[data-ic]').forEach(el=>{el.insertAdjacentHTML('afterbegin',IC[el.dataset.ic]||'');});
