@@ -4416,7 +4416,7 @@ async function setZoomPct(){
 }
 /* ---- fotos da abertura (escolhidas pelo usuário, guardadas neste Chrome, com o tom roxo/turquesa do app) ---- */
 /* fotos reais padrão (Unsplash, licença livre); sem internet, fica a ilustração embutida */
-const SPLASH_DEF=['photo-1768222935380-0a3a76fbb42e','photo-1490810194309-344b3661ba39','photo-1574717024653-61fd2cf4d44d'].map(id=>`https://images.unsplash.com/${id}?w=1920&q=75&fm=jpg&fit=crop`);
+const SPLASH_DEF=['photo-1768222935380-0a3a76fbb42e','photo-1573490560846-c82a2d2b63c8','photo-1574717024653-61fd2cf4d44d'].map(id=>`https://images.unsplash.com/${id}?w=1920&q=75&fm=jpg&fit=crop`);
 async function splashPhotos(sp){
   let list=null;try{list=await idb.get('splashPhotos');}catch(e){}
   if(!list||!list.length)list=SPLASH_DEF;
