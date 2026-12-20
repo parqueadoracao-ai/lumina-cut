@@ -513,7 +513,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.9</small></div>
+    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.10</small></div>
     <div class="menu">
       <button data-act="newProj" title="Novo projeto">Novo</button>
       <button data-act="openProj" title="Abrir projeto">Abrir</button>
@@ -651,7 +651,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 
 <div id="start" class="overlay">
   <div class="stCard">
-    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.9 · uso pessoal no PC</p></div></div>
+    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.10 · uso pessoal no PC</p></div></div>
     <div id="fsWarn" class="warn" hidden>Este navegador não permite salvar direto em pastas do PC. Use o Google Chrome ou o Microsoft Edge para ter tudo funcionando.</div>
     <div class="stCols">
       <div class="stNew">
@@ -800,7 +800,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
   <div class="note" style="margin-top:10px">O arquivo original não é alterado. A cópia em MP4 vai para a pasta "Convertidos" do projeto e entra sozinha na pasta Vídeos.</div>
 </div></div>
 <div id="splash" title="Clique para pular"><div class="spBg"></div><div id="spPhotos"></div><div class="spGrade"></div><div class="spShade"></div><div class="spSweep"></div>
-  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.9</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
+  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.10</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
 <div id="silOv" hidden><div class="subHead"><span data-ic="silence"></span><b>Cortar silêncios</b><span style="flex:1"></span><button id="silX" title="Fechar (Esc)">✕</button></div>
   <div id="silBody">
     <div class="row2"><label>Ouvir o áudio de</label><select id="silSrc" style="flex:1"></select></div>
@@ -1494,8 +1494,8 @@ function drawRuler(){
   if(cv.width!==Math.round(w*dpr)){cv.width=Math.round(w*dpr);cv.height=h*dpr;cv.style.width=w+'px';cv.style.height=h+'px';}
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#14121b';g.fillRect(0,0,w,h);
   const t0=sc.scrollLeft/S.pps,t1=t0+w/S.pps,fps=P.fps;
-  const steps=[1/fps,2/fps,5/fps,10/fps,.5,1,2,5,10,15,30,60,120,300,600,1800];
-  const step=steps.find(s=>s*S.pps>=70)||3600;
+  const steps=[1/fps,2/fps,5/fps,10/fps,.5,1,2,5,10,15,30,60,120,300,600,1800,3600,7200,14400];
+  const step=steps.find(s=>s*S.pps>=70)||28800;
   let minor=step/5;if(minor*S.pps<6)minor=step/2;const ratio=Math.round(step/minor);
   g.strokeStyle='#4a445e';g.fillStyle='#a19bb8';g.font='10px Inter,"Segoe UI",sans-serif';g.beginPath();
   for(let i=Math.floor(t0/minor);i*minor<=t1;i++){
@@ -1528,12 +1528,13 @@ function updateInfo(){
   $('#btnLink').disabled=!sel.length||(!allLinked&&sel.length<2);
   $('#btnMagnet').classList.toggle('on',S.magnet);
 }
-function updateZoomSlider(){$('#zoom').value=Math.log(S.pps/2)/Math.log(300)*100;}
+const ZMIN=0.02,ZMAX=600;/* 2.3.10: zoom mínimo menor para o Ajustar à tela caber projetos longos */
+function updateZoomSlider(){$('#zoom').value=Math.log(S.pps/ZMIN)/Math.log(ZMAX/ZMIN)*100;}
 function setZoom(pps,anchorClientX){
   const sc=$('#tlScroll'),rect=sc.getBoundingClientRect();
   const ax=anchorClientX!=null?anchorClientX-rect.left-HDRW:(S.time*S.pps-sc.scrollLeft);
   const at=(sc.scrollLeft+ax)/S.pps;
-  S.pps=clamp(pps,2,600);renderTimeline();sc.scrollLeft=Math.max(0,at*S.pps-ax);drawRuler();
+  S.pps=clamp(pps,ZMIN,ZMAX);renderTimeline();sc.scrollLeft=Math.max(0,at*S.pps-ax);drawRuler();
 }
 function trackUnder(y){for(const l of $$('.lane[data-track]')){const r=l.getBoundingClientRect();if(y>=r.top&&y<r.bottom)return trackById(l.dataset.track);}return null;}
 function showSnapLine(t){const l=$('#snapLine');if(!l)return;if(t==null){l.style.display='none';return;}l.style.display='block';l.style.left=(HDRW+t*S.pps)+'px';l.style.height=$('#tlContent').scrollHeight+'px';}
@@ -1633,12 +1634,19 @@ function insertMedia(mid,trackId,t){
 
 /* =================== ações =================== */
 function jumpClip(dir){
+  /* 2.3.10: navega por TODAS as faixas (vídeo, imagem, texto e áudio), não só pela faixa do clipe selecionado */
   if(!P)return;pause();const t=S.time,sel=[...S.sel].map(clipById).filter(Boolean);
   if(sel.length){
+    const tix=id=>{const vs=vTracks().slice().reverse(),as=aTracks();let i=vs.findIndex(x=>x.id===id);if(i>=0)return i;i=as.findIndex(x=>x.id===id);return i>=0?vs.length+i:999;};
+    const units=new Map();
+    for(const c of P.clips){const k=c.g||c.id,u=units.get(k);
+      if(!u)units.set(k,{k,id:c.id,start:c.start,ti:tix(c.trackId)});
+      else if(c.start<u.start-1e-6||(Math.abs(c.start-u.start)<=1e-6&&tix(c.trackId)<u.ti))Object.assign(u,{id:c.id,start:c.start,ti:tix(c.trackId)});}
+    const list=[...units.values()].sort((a,b)=>a.start-b.start||a.ti-b.ti);
     const cur=sel.find(c=>t>=c.start-1e-3&&t<cEnd(c))||sel[0];
-    const list=P.clips.filter(c=>c.trackId===cur.trackId).sort((a,b)=>a.start-b.start);
-    const nx=list[list.indexOf(cur)+dir];
-    if(!nx){toast(dir>0?'Último clipe da faixa':'Primeiro clipe da faixa');return;}
+    const i=list.findIndex(u=>u.k===(cur.g||cur.id));
+    const nx=list[i+dir];
+    if(!nx){toast(dir>0?'Último clipe da timeline':'Primeiro clipe da timeline');return;}
     S.sel=new Set(groupIds(nx.id,false));paintSel();seek(nx.start);
   }else{
     const pts=[...new Set(P.clips.flatMap(c=>[c.start,cEnd(c)]))].sort((a,b)=>a-b);
@@ -1825,7 +1833,7 @@ const ACT={
   fullscreen:()=>{const el=$('#p2');if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen().catch(()=>toast('Tela cheia não permitida',true));},
   vTrans:()=>quickDissolve('v'),aTrans:()=>quickDissolve('a'),
   zoomIn:()=>setZoom(S.pps*1.4),zoomOut:()=>setZoom(S.pps/1.4),
-  zoomFit:()=>{const sc=$('#tlScroll');S.pps=clamp((sc.clientWidth-HDRW-40)/Math.max(projDur(),10),2,600);renderTimeline();sc.scrollLeft=0;},
+  zoomFit:()=>{const sc=$('#tlScroll');S.pps=clamp((sc.clientWidth-HDRW-40)/Math.max(projDur(),1),ZMIN,ZMAX);renderTimeline();sc.scrollLeft=0;drawRuler();},
   selAll:()=>{S.sel=new Set(P.clips.filter(c=>!trackById(c.trackId).locked).map(c=>c.id));paintSel();},
   deselect:()=>{S.sel.clear();paintSel();},import:importMedia,
 };
@@ -1863,7 +1871,7 @@ $$('.tabs button').forEach(b=>b.onclick=e=>{if(e.target.closest('#folderTabClose
 $('#btnImport').onclick=()=>importMedia();$('#btnOrg').onclick=toggleOrg;
 $('#fileInput').onchange=async e=>{for(const f of e.target.files)await addMediaFile(f,null,S.impFolder||null);e.target.value='';S.impFolder=null;renderOrg();};
 $('#qual').onchange=e=>{S.quality=+e.target.value;if(P)setupCanvas();};
-$('#zoom').oninput=e=>setZoom(2*Math.pow(300,+e.target.value/100));
+$('#zoom').oninput=e=>setZoom(ZMIN*Math.pow(ZMAX/ZMIN,+e.target.value/100));
 
 /* lista de mídia */
 const mp=$('#mediaPanel'),ml=$('#mediaList');
@@ -4424,6 +4432,7 @@ function quickZoom(mode){
 function zoomKey(e){
   if(e.ctrlKey||e.metaKey||e.altKey)return null;
   const k=e.key,c=e.code||'';
+  if(k==='\\'||k==='|')return null;/* 2.3.10: no teclado ABNT/Mac a tecla \ é IntlBackslash; ela é o Ajustar à tela */
   if(k==='<'||k===',')return'zIn';if(k==='>'||k==='.')return'zOut';
   if(c==='IntlBackslash')return e.shiftKey?'zOut':'zIn';
   if(c==='Comma')return'zIn';if(c==='Period')return'zOut';
