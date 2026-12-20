@@ -308,6 +308,12 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 .fempty{font-size:11px;color:var(--mut);padding:4px 2px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#221d33;border:1px solid var(--lil);padding:9px 16px;border-radius:9px;opacity:0;pointer-events:none;transition:.2s;z-index:100;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 #toast.show{opacity:1;transform:translateX(-50%)}
+#prepBox{position:fixed;right:16px;bottom:16px;width:300px;background:#1b1729;border:1px solid var(--lil);border-radius:10px;padding:10px 12px;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:12px}
+#prepBox[hidden]{display:none}
+#prepBox b{display:block;font-size:12px;margin-bottom:2px}
+#prepBox .pn{opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#prepBox .pb{height:5px;background:rgba(255,255,255,.1);border-radius:3px;margin-top:7px;overflow:hidden}
+#prepBox .pb i{display:block;height:100%;width:0;background:var(--lil);transition:width .2s}
 #toast.err{border-color:var(--red);background:#2a151b}
 #hiddenMedia{position:fixed;left:-10px;top:-10px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
 #hiddenMedia video,#hiddenMedia audio{width:1px;height:1px}
@@ -507,7 +513,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.7</small></div>
+    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.9</small></div>
     <div class="menu">
       <button data-act="newProj" title="Novo projeto">Novo</button>
       <button data-act="openProj" title="Abrir projeto">Abrir</button>
@@ -645,7 +651,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 
 <div id="start" class="overlay">
   <div class="stCard">
-    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.7 · uso pessoal no PC</p></div></div>
+    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.9 · uso pessoal no PC</p></div></div>
     <div id="fsWarn" class="warn" hidden>Este navegador não permite salvar direto em pastas do PC. Use o Google Chrome ou o Microsoft Edge para ter tudo funcionando.</div>
     <div class="stCols">
       <div class="stNew">
@@ -794,7 +800,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
   <div class="note" style="margin-top:10px">O arquivo original não é alterado. A cópia em MP4 vai para a pasta "Convertidos" do projeto e entra sozinha na pasta Vídeos.</div>
 </div></div>
 <div id="splash" title="Clique para pular"><div class="spBg"></div><div id="spPhotos"></div><div class="spGrade"></div><div class="spShade"></div><div class="spSweep"></div>
-  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.7</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
+  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.9</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
 <div id="silOv" hidden><div class="subHead"><span data-ic="silence"></span><b>Cortar silêncios</b><span style="flex:1"></span><button id="silX" title="Fechar (Esc)">✕</button></div>
   <div id="silBody">
     <div class="row2"><label>Ouvir o áudio de</label><select id="silSrc" style="flex:1"></select></div>
@@ -824,6 +830,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 <div id="ctx" hidden></div>
 <div id="cinfo"></div>
 <div id="toast"></div>
+<div id="prepBox" hidden><b id="prepT">Preparando mídia</b><div class="pn" id="prepN"></div><div class="pb"><i id="prepBar"></i></div></div>
 <div id="hiddenMedia"></div>
 
 <script>
@@ -1001,16 +1008,58 @@ async function loadMediaRuntime(m,file,isNew){
     }
     if(m.type!=='image'&&!(m.duration>0)&&isNew)throw new Error('duração não identificada');
     r.state='ok';
+    if(m.type!=='image')prepMedia(m.id);
   }catch(err){r.state='error';r.err=err.message;}
   renderMedia();renderTimeline();requestDraw();updateInfo();
 }
+/* ---- preparar mídia: copia o arquivo inteiro para a memória (como o Premiere faz ao "preparar" o arquivo),
+   assim o play não fica esperando o disco e não aparecem telas pretas ---- */
+const PREP={q:[],busy:false,get bytes(){let b=0;for(const r of RT.media.values())if(r&&r.mem)b+=r.mem.size;return b;},max:(()=>{const g=navigator.deviceMemory||8;return Math.max(2,g*0.6)*1024**3;})()};
+function prepMedia(id){const r=RT.media.get(id);if(!r||r.mem||r.prep!=null||PREP.q.includes(id))return;r.prep=0;PREP.q.push(id);prepUI();runPrep();}
+function prepUI(){
+  const box=$('#prepBox');if(!box)return;const id=PREP.cur;
+  if(!id){box.hidden=true;return;}
+  const m=mediaById(id),r=RT.media.get(id);box.hidden=false;
+  $('#prepT').textContent=`Preparando mídia${PREP.q.length?` · mais ${PREP.q.length} na fila`:''}`;
+  $('#prepN').textContent=`${m?m.name:''} · ${Math.round((r&&r.prep||0)*100)}%`;$('#prepBar').style.width=((r&&r.prep||0)*100)+'%';
+}
+async function runPrep(){
+  if(PREP.busy)return;PREP.busy=true;
+  try{
+    while(PREP.q.length){
+      const id=PREP.cur=PREP.q.shift();const r=RT.media.get(id),m=mediaById(id);
+      if(!r||!m||r.state!=='ok'||!r.file||r.mem){if(r)r.prep=null;continue;}
+      if(PREP.bytes+r.file.size>PREP.max){r.prep=null;toast(`${m.name}: arquivo grande demais para carregar inteiro na memória · vai tocar direto do disco`);continue;}
+      prepUI();renderMedia();
+      try{
+        const rd=r.file.stream().getReader(),parts=[];let chunk=[],cs=0,done=0,last=0;
+        for(;;){const{value,done:end}=await rd.read();if(end)break;chunk.push(value);cs+=value.length;done+=value.length;
+          if(cs>=32*1024*1024){parts.push(new Blob(chunk));chunk=[];cs=0;}
+          if(RT.media.get(id)!==r){try{rd.cancel();}catch(e){}throw new Error('trocado');}
+          r.prep=done/(r.file.size||1);const now=performance.now();if(now-last>150){last=now;prepUI();renderMediaMeta(id);}}
+        if(chunk.length)parts.push(new Blob(chunk));
+        const blob=new Blob(parts,{type:r.file.type||''});
+        if(RT.media.get(id)!==r)continue;
+        const old=r.url;r.url=URL.createObjectURL(blob);r.mem=blob;r.prep=null;
+        if(m.type==='video'){const ok=await warmVideo(r.url);if(!ok){URL.revokeObjectURL(r.url);r.url=old;r.mem=null;continue;}}
+        /* clipes que já usam este arquivo passam a ler da memória (se não estiver tocando agora) */
+        if(!S.playing&&!S.exporting){for(const [cid,cr] of [...RT.clips])if(cr.mediaId===id)disposeClipRuntime(cid);syncMedia(S.time);requestDraw();}
+        setTimeout(()=>{if(![...RT.clips.values()].some(cr=>cr.el.src===old))URL.revokeObjectURL(old);},30000);
+      }catch(e){r.prep=null;}
+      renderMediaMeta(id);
+    }
+  }finally{PREP.cur=null;PREP.busy=false;prepUI();renderMedia();}
+}
+function warmVideo(url){return new Promise(res=>{const v=document.createElement('video');v.muted=true;v.preload='auto';v.src=url;
+  const end=ok=>{v.removeAttribute('src');v.load();res(ok);};v.onloadeddata=()=>end(true);v.onerror=()=>end(false);setTimeout(()=>end(true),20000);});}
+function renderMediaMeta(id){const m=mediaById(id);if(!m)return;const el=document.querySelector(`.mi[data-mid="${id}"] .mmeta`);if(el)el.innerHTML=mediaMeta(m);}
 
-async function addMediaFile(file,handle,folder,extra,noConv){
-  if(!noConv&&CONV_EXT.test(file.name)){enqueueConvert(file,folder,handle);return null;}
+async function addMediaFile(file,handle,folder,extra,noConv,place){
+  if(!noConv&&CONV_EXT.test(file.name)){enqueueConvert(file,folder,handle,place);return null;}
   const type=kindOf(file);
   if(!type){toast('Formato não suportado: '+file.name,true);return null;}
   if(P.media.some(m=>m.name===file.name&&m.size===file.size)){toast('Já importado: '+file.name);return null;}
-  if(!noConv&&type==='video'&&!(await canPlayVideo(file))){enqueueConvert(file,folder,handle);return null;}
+  if(!noConv&&type==='video'&&!(await canPlayVideo(file))){enqueueConvert(file,folder,handle,place);return null;}
   if(!folder||(['video','image','audio'].includes(folder)&&folder!==type))folder=type;
   const m={id:uid(),name:file.name,type,size:file.size,lastModified:file.lastModified,duration:0,w:0,h:0,hasAudio:type==='audio'};
   if(folder){m.folder=folder;openFolders.add(folder);}
@@ -1045,6 +1094,7 @@ const folderName=id=>id==='inbox'?'Caixa de entrada':((FOLDERS.find(f=>f.id===id
 const folderItems=id=>P.media.filter(m=>id==='inbox'?!m.folder:m.folder===id);
 function mediaMeta(m){
   const r=RT.media.get(m.id),st=r?r.state:'missing';
+  if(st==='ok'&&r.prep!=null)return`Preparando… ${Math.round(r.prep*100)}%`;
   return st==='loading'?'Analisando…':st==='missing'?'Arquivo não encontrado':st==='pending'?'Aguardando permissão':st==='error'?'Erro: '+esc(r.err):
     [m.type!=='image'?fmtDur(m.duration):null,m.w?`${m.w}×${m.h}`:null,m.type==='video'&&!m.hasAudio?'sem áudio':null].filter(Boolean).join(' · ');
 }
@@ -1188,7 +1238,7 @@ function syncMedia(t){
     const tr=trackById(c.trackId);if(!tr)continue;
     if(S.exporting&&tr.type==='audio')continue;
     if(S.exporting&&S.exporting.wc&&S.exporting.wc.has(c.mediaId))continue;
-    const [s,e]=vRange(c),active=t>=s&&t<e,soon=!active&&s>t&&s-t<1.2,near=t>s-8&&t<e+8;
+    const [s,e]=vRange(c),active=t>=s&&t<e,soon=!active&&s>t&&s-t<3,near=t>s-8&&t<e+8;
     let cr=RT.clips.get(c.id);
     if(cr&&cr.kind!==(tr.type==='video'?'v':'a')){disposeClipRuntime(c.id);cr=null;}
     if(!active&&!soon&&!(cr&&near))continue;
@@ -1218,7 +1268,7 @@ function sourcesReady(t){
 function drawFrame(cv){
   cv=cv||$('#cv');if(!P)return;
   const g=cv.getContext('2d'),W=cv.width,Hh=cv.height,k=W/P.width,t=S.time;
-  if(!sourcesReady(t)){cv._wait=(cv._wait||0)+1;if(cv._wait<12)return;}cv._wait=0;
+  if(!sourcesReady(t)){cv._wait=(cv._wait||0)+1;if(cv._wait<(S.playing&&cv.id==='cv'?90:12))return;}cv._wait=0;
   g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,Hh);
   for(const tr of vTracks()){
     if(!tr.visible)continue;
@@ -2789,8 +2839,8 @@ function ffInfo(log){
 }
 /* fila de conversão */
 const CQ=[];let convBusy=false,convCancel=false;
-function enqueueConvert(file,folder,handle){
-  CQ.push({file,folder,handle});toast(`${file.name}: formato que precisa ser convertido · entrou na fila`);
+function enqueueConvert(file,folder,handle,place){
+  CQ.push({file,folder,handle,place});toast(`${file.name}: formato que precisa ser convertido · entrou na fila${place?' (vai para a timeline quando terminar)':''}`);
   runConv();
 }
 function convUI(title){$('#convOv').hidden=false;$('#convTitle').textContent=title;$('#convBar').style.width='0%';$('#convTime').textContent='';$('#convNote').textContent='';$('#convPick').hidden=true;$('#convCancel').hidden=false;}
@@ -2825,7 +2875,7 @@ async function runConv(){
     convBusy=false;$('#convOv').hidden=true;
   }
 }
-async function convertOne({file,folder}){
+async function convertOne({file,folder,place}){
   convUI('Convertendo '+file.name);
   const dest=await convDest();if(convCancel)return;
   const ff=await getFF();if(convCancel)return;
@@ -2837,7 +2887,7 @@ async function convertOne({file,folder}){
   try{
     FFlog=[];await ff.exec(['-hide_banner','-i',inp]);
     const I=ffInfo(FFlog);
-    if(!I.v&&I.a)return await convertAudioOnly(ff,inp,file,folder,dest,I);
+    if(!I.v&&I.a)return await convertAudioOnly(ff,inp,file,folder,dest,I,place);
     if(!I.v)throw new Error('não achei vídeo nem áudio neste arquivo');
     const copyV=(I.v==='h264'&&!I.inter&&/yuv420p/.test(I.pix||'yuv420p'));
     const args=['-hide_banner','-y','-i',inp,'-map','0:v:0','-map','0:a:0?'];
@@ -2855,7 +2905,7 @@ async function convertOne({file,folder}){
     if(convCancel)return;
     if(rc!==0){
       /* o vídeo não converteu: se tem som, ao menos salva o áudio em MP3 */
-      if(I.a){toast(`${file.name}: a imagem não pôde ser convertida · salvando só o áudio em MP3`);return await convertAudioOnly(ff,inp,file,folder,dest,I);}
+      if(I.a){toast(`${file.name}: a imagem não pôde ser convertida · salvando só o áudio em MP3`);return await convertAudioOnly(ff,inp,file,folder,dest,I,place);}
       throw new Error('o conversor não conseguiu ler este formato'+ffErr());}
     convSub('Salvando a cópia convertida…');
     const data=await ff.readFile('/out.mp4');try{await ff.deleteFile('/out.mp4');}catch(e){}
@@ -2863,13 +2913,14 @@ async function convertOne({file,folder}){
     if(dest){const nm=await freeName(dest,file.name);fh=await dest.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();outFile=await fh.getFile();}
     else{const nm=file.name.replace(/\.[^.]+$/,'')+'.mp4';outFile=new File([blob],nm,{type:'video/mp4',lastModified:Date.now()});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
     const m=await addMediaFile(outFile,fh,folder||'video',{convertedFrom:file.name},true);
+    if(m&&place)place(m);
     if(m)toast(`Convertido e importado: ${outFile.name}${dest?' (pasta '+dest.name+')':''}`);
   }finally{
     FFprog=null;try{await ff.unmount('/in');}catch(e){}
   }
 }
 /* MPEG só com som (ou MP2, WMA, AC3…): vira MP3 e entra na pasta Áudios */
-async function convertAudioOnly(ff,inp,file,folder,dest,I){
+async function convertAudioOnly(ff,inp,file,folder,dest,I,place){
   const copy=I.a==='mp3';
   convSub(copy?'Arquivo só de áudio (MP3 dentro do MPEG) · copiando sem perder qualidade':'Arquivo só de áudio · convertendo para MP3 320 kbps');
   FFprog=ffProgress(I.dur,$('#convBar'),$('#convTime'));
@@ -2883,6 +2934,7 @@ async function convertAudioOnly(ff,inp,file,folder,dest,I){
   if(dest){const nm=await freeName(dest,nm0,'.mp3');fh=await dest.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();outFile=await fh.getFile();}
   else{const nm=nm0.replace(/\.[^.]+$/,'')+'.mp3';outFile=new File([blob],nm,{type:'audio/mpeg',lastModified:Date.now()});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
   const m=await addMediaFile(outFile,fh,'audio',{convertedFrom:file.name},true);
+  if(m&&place)place(m);
   if(m)toast(`Era só áudio: convertido para ${outFile.name} e importado na pasta Áudios${dest?' (cópia em '+dest.name+')':''}`);
 }
 function ffErr(){const l=FFlog.slice().reverse().find(x=>/error|invalid|failed|not found|unsupported/i.test(x)&&!/^Conversion failed/i.test(x));return l?' ('+l.replace(/\[[^\]]*\]\s*/g,'').trim().slice(0,120)+')':'';}
@@ -4145,21 +4197,25 @@ sc.addEventListener('drop',async e=>{
   const items=[...e.dataTransfer.items].filter(i=>i.kind==='file');
   const hs=items.map(i=>i.getAsFileSystemHandle?i.getAsFileSystemHandle().catch(()=>null):Promise.resolve(null));
   const files=items.map(i=>i.getAsFile());const handles=await Promise.all(hs);
-  let t=d?d.t:projDur(),trackId=d?d.lane.dataset.track:vTracks()[0].id,n=0,conv=0;
+  /* posição de chegada compartilhada: os que precisam de conversão entram na timeline quando a conversão termina */
+  const at={t:d?d.t:projDur(),track:d?d.lane.dataset.track:vTracks()[0].id};
+  const put=m=>{const r=RT.media.get(m.id);if(!P||!r||r.state!=='ok')return false;
+    const tr=trackById(at.track)||vTracks()[0];
+    const useTr=m.type==='audio'?(tr.type==='audio'?tr:aTracks()[0]):(tr.type==='video'?tr:vTracks()[aTracks().indexOf(tr)]||vTracks()[0]);
+    insertMedia(m.id,useTr.id,at.t);at.t=q(at.t+(m.type==='image'?5:m.duration));renderOrg();return true;};
+  const late=m=>{if(put(m))toast(`${m.name} entrou na timeline`);};
+  let n=0,conv=0;
   for(let i=0;i<files.length;i++){
     const f=files[i],h=handles[i];if(!f||(h&&h.kind==='directory'))continue;
     const folder=kindFolder(f);if(!folder){toast('Formato não suportado: '+f.name,true);continue;}
-    let m=await addMediaFile(f,h&&h.kind==='file'?h:null,folder);
-    if(!m)m=P.media.find(x=>x.name===f.name&&x.size===f.size);
+    let m=P.media.find(x=>(x.name===f.name&&x.size===f.size)||x.convertedFrom===f.name);
+    if(!m){m=await addMediaFile(f,h&&h.kind==='file'?h:null,folder,null,false,late);if(!m)m=P.media.find(x=>x.name===f.name&&x.size===f.size);}
     if(!m){conv++;continue;}
-    const r=RT.media.get(m.id);if(!r||r.state!=='ok')continue;
-    const tr=trackById(trackId)||vTracks()[0];
-    const useTr=m.type==='audio'?(tr.type==='audio'?tr:aTracks()[0]):(tr.type==='video'?tr:vTracks()[aTracks().indexOf(tr)]||vTracks()[0]);
-    insertMedia(m.id,useTr.id,t);t=q(t+(m.type==='image'?5:m.duration));n++;
+    if(put(m))n++;
   }
   renderOrg();
   if(n)toast(`${n} arquivo(s) na timeline e nas pastas do projeto`);
-  if(conv)toast(`${conv} arquivo(s) em conversão. Quando terminar, arraste da pasta Vídeos (ou Áudios, se for só som).`);
+  if(conv)toast(`${conv} arquivo(s) em conversão. Cada um entra na timeline sozinho quando terminar.`);
 });
 
 /* ---- miniatura do projeto (para a lista de recentes) ---- */
