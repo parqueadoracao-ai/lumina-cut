@@ -507,7 +507,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.6</small></div>
+    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.7</small></div>
     <div class="menu">
       <button data-act="newProj" title="Novo projeto">Novo</button>
       <button data-act="openProj" title="Abrir projeto">Abrir</button>
@@ -645,7 +645,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 
 <div id="start" class="overlay">
   <div class="stCard">
-    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.6 · uso pessoal no PC</p></div></div>
+    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.7 · uso pessoal no PC</p></div></div>
     <div id="fsWarn" class="warn" hidden>Este navegador não permite salvar direto em pastas do PC. Use o Google Chrome ou o Microsoft Edge para ter tudo funcionando.</div>
     <div class="stCols">
       <div class="stNew">
@@ -794,7 +794,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
   <div class="note" style="margin-top:10px">O arquivo original não é alterado. A cópia em MP4 vai para a pasta "Convertidos" do projeto e entra sozinha na pasta Vídeos.</div>
 </div></div>
 <div id="splash" title="Clique para pular"><div class="spBg"></div><div id="spPhotos"></div><div class="spGrade"></div><div class="spShade"></div><div class="spSweep"></div>
-  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.6</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
+  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.7</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
 <div id="silOv" hidden><div class="subHead"><span data-ic="silence"></span><b>Cortar silêncios</b><span style="flex:1"></span><button id="silX" title="Fechar (Esc)">✕</button></div>
   <div id="silBody">
     <div class="row2"><label>Ouvir o áudio de</label><select id="silSrc" style="flex:1"></select></div>
@@ -2782,7 +2782,7 @@ async function getFF(){
 }
 const secOf=s=>{const m=/(\d+):(\d+):([\d.]+)/.exec(s||'');return m?(+m[1])*3600+(+m[2])*60+(+m[3]):0;};
 function ffInfo(log){
-  const t=log.join('\n'),v=/Stream #\d+:\d+[^\n]*?: Video: ([a-z0-9_]+)([^\n]*)/i.exec(t),a=/Stream #\d+:\d+[^\n]*?: Audio: ([a-z0-9_]+)/i.exec(t);
+  const t=log.filter(l=>!/attached pic/i.test(l)).join('\n'),v=/Stream #\d+:\d+[^\n]*?: Video: ([a-z0-9_]+)([^\n]*)/i.exec(t),a=/Stream #\d+:\d+[^\n]*?: Audio: ([a-z0-9_]+)/i.exec(t);
   const vline=v?v[2]:'';
   return{dur:secOf((/Duration: ([\d:.]+)/.exec(t)||[])[1]),v:v?v[1].toLowerCase():null,a:a?a[1].toLowerCase():null,
     inter:/top first|bottom first|\btff\b|\bbff\b|interlaced/i.test(vline),pix:(/(yuv\w+|rgb\w+|bgr\w+)/.exec(vline)||[])[1]||''};
@@ -2831,8 +2831,9 @@ async function convertOne({file,folder}){
   const ff=await getFF();if(convCancel)return;
   convSub('Analisando o arquivo…');
   try{await ff.createDir('/in');}catch(e){}
-  await ff.mount('WORKERFS',{files:[file]},'/in');
-  const inp='/in/'+file.name;
+  /* nome simples dentro do conversor: nomes com ":", acentos ou ".mp3.mpeg" atrapalhavam a leitura */
+  const inp='/in/entrada'+((/\.[^.]+$/.exec(file.name)||[''])[0]).toLowerCase();
+  await ff.mount('WORKERFS',{blobs:[{name:inp.slice(4),data:file}]},'/in');
   try{
     FFlog=[];await ff.exec(['-hide_banner','-i',inp]);
     const I=ffInfo(FFlog);
@@ -2841,7 +2842,7 @@ async function convertOne({file,folder}){
     const copyV=(I.v==='h264'&&!I.inter&&/yuv420p/.test(I.pix||'yuv420p'));
     const args=['-hide_banner','-y','-i',inp,'-map','0:v:0','-map','0:a:0?'];
     if(copyV)args.push('-c:v','copy');
-    else{if(I.inter)args.push('-vf','yadif=0:-1:0');args.push('-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p');}
+    else{args.push('-vf',(I.inter?'yadif=0:-1:0,':'')+'scale=trunc(iw/2)*2:trunc(ih/2)*2');args.push('-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p');}
     if(I.a){if(I.a==='aac'){args.push('-c:a','copy');if(/\.(mts|m2ts|ts)$/i.test(file.name))args.push('-bsf:a','aac_adtstoasc');}else args.push('-c:a','aac','-b:a','192k');}
     args.push('-movflags','+faststart','/out.mp4');
     const kind=copyV?'Conversão rápida (o vídeo é só copiado, sem perder qualidade)':(I.inter?'Desentrelaçando e convertendo o vídeo (mais demorado)':'Convertendo o vídeo para H.264 (mais demorado)');
@@ -2852,7 +2853,10 @@ async function convertOne({file,folder}){
       if(!warned&&!copyV&&el>15&&left>15*60){warned=true;$('#convNote').textContent='Arquivo longo: no navegador a conversão usa só um núcleo do processador. Para arquivos grandes, o HandBrake (gratuito) converte bem mais rápido no Mac. Você pode cancelar e usá-lo, ou deixar rodando.';}};
     const rc=await ff.exec(args);FFprog=null;
     if(convCancel)return;
-    if(rc!==0)throw new Error('o conversor não conseguiu ler este formato');
+    if(rc!==0){
+      /* o vídeo não converteu: se tem som, ao menos salva o áudio em MP3 */
+      if(I.a){toast(`${file.name}: a imagem não pôde ser convertida · salvando só o áudio em MP3`);return await convertAudioOnly(ff,inp,file,folder,dest,I);}
+      throw new Error('o conversor não conseguiu ler este formato'+ffErr());}
     convSub('Salvando a cópia convertida…');
     const data=await ff.readFile('/out.mp4');try{await ff.deleteFile('/out.mp4');}catch(e){}
     const blob=new Blob([data],{type:'video/mp4'});let outFile,fh=null;
@@ -2871,15 +2875,17 @@ async function convertAudioOnly(ff,inp,file,folder,dest,I){
   FFprog=ffProgress(I.dur,$('#convBar'),$('#convTime'));
   const rc=await ff.exec(['-hide_banner','-y','-i',inp,'-map','0:a:0','-vn',...(copy?['-c:a','copy']:['-c:a','libmp3lame','-b:a','320k']),'/out.mp3']);FFprog=null;
   if(convCancel)return;
-  if(rc!==0)throw new Error('o conversor não conseguiu ler o áudio deste arquivo');
+  if(rc!==0)throw new Error('o conversor não conseguiu ler o áudio deste arquivo'+ffErr());
   convSub('Salvando a cópia convertida…');
   const data=await ff.readFile('/out.mp3');try{await ff.deleteFile('/out.mp3');}catch(e){}
   const blob=new Blob([data],{type:'audio/mpeg'});let outFile,fh=null;
-  if(dest){const nm=await freeName(dest,file.name,'.mp3');fh=await dest.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();outFile=await fh.getFile();}
-  else{const nm=file.name.replace(/\.[^.]+$/,'')+'.mp3';outFile=new File([blob],nm,{type:'audio/mpeg',lastModified:Date.now()});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
+  const nm0=file.name.replace(/\.(mp3|wav|m4a|aac|ogg)(?=\.[^.]+$)/i,'');
+  if(dest){const nm=await freeName(dest,nm0,'.mp3');fh=await dest.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();outFile=await fh.getFile();}
+  else{const nm=nm0.replace(/\.[^.]+$/,'')+'.mp3';outFile=new File([blob],nm,{type:'audio/mpeg',lastModified:Date.now()});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
   const m=await addMediaFile(outFile,fh,'audio',{convertedFrom:file.name},true);
   if(m)toast(`Era só áudio: convertido para ${outFile.name} e importado na pasta Áudios${dest?' (cópia em '+dest.name+')':''}`);
 }
+function ffErr(){const l=FFlog.slice().reverse().find(x=>/error|invalid|failed|not found|unsupported/i.test(x)&&!/^Conversion failed/i.test(x));return l?' ('+l.replace(/\[[^\]]*\]\s*/g,'').trim().slice(0,120)+')':'';}
 function ffProgress(dur,bar,time){
   const t0=performance.now();
   return msg=>{const m=/time=\s*([\d:.]+)/.exec(msg);if(!m||!dur)return;const done=secOf(m[1]),p=clamp(done/dur,0,1),el=(performance.now()-t0)/1000,left=p>0.01?el/p-el:0;
