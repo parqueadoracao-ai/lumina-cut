@@ -507,7 +507,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 <body>
 <div id="app">
   <header id="topbar">
-    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.7</small></div>
+    <div class="brand"><span id="logoSm"></span>Lumina Cut <small>v2.3.8</small></div>
     <div class="menu">
       <button data-act="newProj" title="Novo projeto">Novo</button>
       <button data-act="openProj" title="Abrir projeto">Abrir</button>
@@ -645,7 +645,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
 
 <div id="start" class="overlay">
   <div class="stCard">
-    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.7 · uso pessoal no PC</p></div></div>
+    <div class="stHead"><span id="logoBig"></span><div><h1>Lumina Cut</h1><p>v2.3.8 · uso pessoal no PC</p></div></div>
     <div id="fsWarn" class="warn" hidden>Este navegador não permite salvar direto em pastas do PC. Use o Google Chrome ou o Microsoft Edge para ter tudo funcionando.</div>
     <div class="stCols">
       <div class="stNew">
@@ -794,7 +794,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
   <div class="note" style="margin-top:10px">O arquivo original não é alterado. A cópia em MP4 vai para a pasta "Convertidos" do projeto e entra sozinha na pasta Vídeos.</div>
 </div></div>
 <div id="splash" title="Clique para pular"><div class="spBg"></div><div id="spPhotos"></div><div class="spGrade"></div><div class="spShade"></div><div class="spSweep"></div>
-  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.7</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
+  <div class="spIn"><span class="spLogo" id="logoSplash"></span><h1>Lumina Cut</h1><div class="spVer">Versão 2.3.8</div><div class="spBar"><i></i></div><small>Preparando a ilha de edição…</small></div></div>
 <div id="silOv" hidden><div class="subHead"><span data-ic="silence"></span><b>Cortar silêncios</b><span style="flex:1"></span><button id="silX" title="Fechar (Esc)">✕</button></div>
   <div id="silBody">
     <div class="row2"><label>Ouvir o áudio de</label><select id="silSrc" style="flex:1"></select></div>
@@ -1005,12 +1005,12 @@ async function loadMediaRuntime(m,file,isNew){
   renderMedia();renderTimeline();requestDraw();updateInfo();
 }
 
-async function addMediaFile(file,handle,folder,extra,noConv){
-  if(!noConv&&CONV_EXT.test(file.name)){enqueueConvert(file,folder,handle);return null;}
+async function addMediaFile(file,handle,folder,extra,noConv,place){
+  if(!noConv&&CONV_EXT.test(file.name)){enqueueConvert(file,folder,handle,place);return null;}
   const type=kindOf(file);
   if(!type){toast('Formato não suportado: '+file.name,true);return null;}
   if(P.media.some(m=>m.name===file.name&&m.size===file.size)){toast('Já importado: '+file.name);return null;}
-  if(!noConv&&type==='video'&&!(await canPlayVideo(file))){enqueueConvert(file,folder,handle);return null;}
+  if(!noConv&&type==='video'&&!(await canPlayVideo(file))){enqueueConvert(file,folder,handle,place);return null;}
   if(!folder||(['video','image','audio'].includes(folder)&&folder!==type))folder=type;
   const m={id:uid(),name:file.name,type,size:file.size,lastModified:file.lastModified,duration:0,w:0,h:0,hasAudio:type==='audio'};
   if(folder){m.folder=folder;openFolders.add(folder);}
@@ -2789,8 +2789,8 @@ function ffInfo(log){
 }
 /* fila de conversão */
 const CQ=[];let convBusy=false,convCancel=false;
-function enqueueConvert(file,folder,handle){
-  CQ.push({file,folder,handle});toast(`${file.name}: formato que precisa ser convertido · entrou na fila`);
+function enqueueConvert(file,folder,handle,place){
+  CQ.push({file,folder,handle,place});toast(`${file.name}: formato que precisa ser convertido · entrou na fila${place?' (vai para a timeline quando terminar)':''}`);
   runConv();
 }
 function convUI(title){$('#convOv').hidden=false;$('#convTitle').textContent=title;$('#convBar').style.width='0%';$('#convTime').textContent='';$('#convNote').textContent='';$('#convPick').hidden=true;$('#convCancel').hidden=false;}
@@ -2825,7 +2825,7 @@ async function runConv(){
     convBusy=false;$('#convOv').hidden=true;
   }
 }
-async function convertOne({file,folder}){
+async function convertOne({file,folder,place}){
   convUI('Convertendo '+file.name);
   const dest=await convDest();if(convCancel)return;
   const ff=await getFF();if(convCancel)return;
@@ -2837,7 +2837,7 @@ async function convertOne({file,folder}){
   try{
     FFlog=[];await ff.exec(['-hide_banner','-i',inp]);
     const I=ffInfo(FFlog);
-    if(!I.v&&I.a)return await convertAudioOnly(ff,inp,file,folder,dest,I);
+    if(!I.v&&I.a)return await convertAudioOnly(ff,inp,file,folder,dest,I,place);
     if(!I.v)throw new Error('não achei vídeo nem áudio neste arquivo');
     const copyV=(I.v==='h264'&&!I.inter&&/yuv420p/.test(I.pix||'yuv420p'));
     const args=['-hide_banner','-y','-i',inp,'-map','0:v:0','-map','0:a:0?'];
@@ -2855,7 +2855,7 @@ async function convertOne({file,folder}){
     if(convCancel)return;
     if(rc!==0){
       /* o vídeo não converteu: se tem som, ao menos salva o áudio em MP3 */
-      if(I.a){toast(`${file.name}: a imagem não pôde ser convertida · salvando só o áudio em MP3`);return await convertAudioOnly(ff,inp,file,folder,dest,I);}
+      if(I.a){toast(`${file.name}: a imagem não pôde ser convertida · salvando só o áudio em MP3`);return await convertAudioOnly(ff,inp,file,folder,dest,I,place);}
       throw new Error('o conversor não conseguiu ler este formato'+ffErr());}
     convSub('Salvando a cópia convertida…');
     const data=await ff.readFile('/out.mp4');try{await ff.deleteFile('/out.mp4');}catch(e){}
@@ -2863,13 +2863,14 @@ async function convertOne({file,folder}){
     if(dest){const nm=await freeName(dest,file.name);fh=await dest.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();outFile=await fh.getFile();}
     else{const nm=file.name.replace(/\.[^.]+$/,'')+'.mp4';outFile=new File([blob],nm,{type:'video/mp4',lastModified:Date.now()});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
     const m=await addMediaFile(outFile,fh,folder||'video',{convertedFrom:file.name},true);
+    if(m&&place)place(m);
     if(m)toast(`Convertido e importado: ${outFile.name}${dest?' (pasta '+dest.name+')':''}`);
   }finally{
     FFprog=null;try{await ff.unmount('/in');}catch(e){}
   }
 }
 /* MPEG só com som (ou MP2, WMA, AC3…): vira MP3 e entra na pasta Áudios */
-async function convertAudioOnly(ff,inp,file,folder,dest,I){
+async function convertAudioOnly(ff,inp,file,folder,dest,I,place){
   const copy=I.a==='mp3';
   convSub(copy?'Arquivo só de áudio (MP3 dentro do MPEG) · copiando sem perder qualidade':'Arquivo só de áudio · convertendo para MP3 320 kbps');
   FFprog=ffProgress(I.dur,$('#convBar'),$('#convTime'));
@@ -2883,6 +2884,7 @@ async function convertAudioOnly(ff,inp,file,folder,dest,I){
   if(dest){const nm=await freeName(dest,nm0,'.mp3');fh=await dest.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();outFile=await fh.getFile();}
   else{const nm=nm0.replace(/\.[^.]+$/,'')+'.mp3';outFile=new File([blob],nm,{type:'audio/mpeg',lastModified:Date.now()});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
   const m=await addMediaFile(outFile,fh,'audio',{convertedFrom:file.name},true);
+  if(m&&place)place(m);
   if(m)toast(`Era só áudio: convertido para ${outFile.name} e importado na pasta Áudios${dest?' (cópia em '+dest.name+')':''}`);
 }
 function ffErr(){const l=FFlog.slice().reverse().find(x=>/error|invalid|failed|not found|unsupported/i.test(x)&&!/^Conversion failed/i.test(x));return l?' ('+l.replace(/\[[^\]]*\]\s*/g,'').trim().slice(0,120)+')':'';}
@@ -4145,21 +4147,25 @@ sc.addEventListener('drop',async e=>{
   const items=[...e.dataTransfer.items].filter(i=>i.kind==='file');
   const hs=items.map(i=>i.getAsFileSystemHandle?i.getAsFileSystemHandle().catch(()=>null):Promise.resolve(null));
   const files=items.map(i=>i.getAsFile());const handles=await Promise.all(hs);
-  let t=d?d.t:projDur(),trackId=d?d.lane.dataset.track:vTracks()[0].id,n=0,conv=0;
+  /* posição de chegada compartilhada: os que precisam de conversão entram na timeline quando a conversão termina */
+  const at={t:d?d.t:projDur(),track:d?d.lane.dataset.track:vTracks()[0].id};
+  const put=m=>{const r=RT.media.get(m.id);if(!P||!r||r.state!=='ok')return false;
+    const tr=trackById(at.track)||vTracks()[0];
+    const useTr=m.type==='audio'?(tr.type==='audio'?tr:aTracks()[0]):(tr.type==='video'?tr:vTracks()[aTracks().indexOf(tr)]||vTracks()[0]);
+    insertMedia(m.id,useTr.id,at.t);at.t=q(at.t+(m.type==='image'?5:m.duration));renderOrg();return true;};
+  const late=m=>{if(put(m))toast(`${m.name} entrou na timeline`);};
+  let n=0,conv=0;
   for(let i=0;i<files.length;i++){
     const f=files[i],h=handles[i];if(!f||(h&&h.kind==='directory'))continue;
     const folder=kindFolder(f);if(!folder){toast('Formato não suportado: '+f.name,true);continue;}
-    let m=await addMediaFile(f,h&&h.kind==='file'?h:null,folder);
-    if(!m)m=P.media.find(x=>x.name===f.name&&x.size===f.size);
+    let m=P.media.find(x=>(x.name===f.name&&x.size===f.size)||x.convertedFrom===f.name);
+    if(!m){m=await addMediaFile(f,h&&h.kind==='file'?h:null,folder,null,false,late);if(!m)m=P.media.find(x=>x.name===f.name&&x.size===f.size);}
     if(!m){conv++;continue;}
-    const r=RT.media.get(m.id);if(!r||r.state!=='ok')continue;
-    const tr=trackById(trackId)||vTracks()[0];
-    const useTr=m.type==='audio'?(tr.type==='audio'?tr:aTracks()[0]):(tr.type==='video'?tr:vTracks()[aTracks().indexOf(tr)]||vTracks()[0]);
-    insertMedia(m.id,useTr.id,t);t=q(t+(m.type==='image'?5:m.duration));n++;
+    if(put(m))n++;
   }
   renderOrg();
   if(n)toast(`${n} arquivo(s) na timeline e nas pastas do projeto`);
-  if(conv)toast(`${conv} arquivo(s) em conversão. Quando terminar, arraste da pasta Vídeos (ou Áudios, se for só som).`);
+  if(conv)toast(`${conv} arquivo(s) em conversão. Cada um entra na timeline sozinho quando terminar.`);
 });
 
 /* ---- miniatura do projeto (para a lista de recentes) ---- */
