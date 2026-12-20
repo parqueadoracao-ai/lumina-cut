@@ -546,7 +546,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
         <div id="mediaList"></div>
         <div class="hint">Arraste a mídia para uma pasta ou para a timeline · duplo clique insere no cursor</div>
         <label class="chk kbOpt" title="Toda imagem colocada na timeline já entra com um zoom lento (Ken Burns). Ajuste depois no Zoom auto (Z)."><input type="checkbox" id="kbAuto"> Ken Burns automático nas imagens</label>
-        <input type="file" id="fileInput" multiple hidden accept="video/*,image/*,audio/*,.avi,.mts,.m2ts,.ts,.mpg,.mpeg,.vob,.wmv,.flv,.mxf,.mod,.tod">
+        <input type="file" id="fileInput" multiple hidden accept="video/*,image/*,audio/*,.avi,.mts,.m2ts,.ts,.mpg,.mpeg,.mpe,.m1v,.m2v,.m2p,.mpv,.vob,.wmv,.flv,.mxf,.mod,.tod,.mp2,.mpa,.mpga,.m2a,.m1a,.wma,.ac3">
       </div>
       <div class="tabbody" id="tab-folder" hidden><div class="ftHead"><span id="ftTitle"></span><span class="mut" id="ftCount"></span></div><div id="folderGrid"></div><div class="hint">Arraste para a timeline · duplo clique insere no cursor</div></div>
       <div class="tabbody" id="tab-motion" hidden><div class="insp" id="motionBox"></div></div>
@@ -602,7 +602,7 @@ body.dragging.ew,body.dragging.ew *{cursor:ew-resize!important}
         <div id="ioInfo" hidden></div>
         <label class="chk" style="font-size:12px" hidden><input type="checkbox" id="exListen"> Ouvir durante a exportação</label>
         <button id="exWav" title="Exportar só o áudio final (mix completo) em WAV">Exportar áudio (WAV)</button>
-        <button disabled title="Precisa de um codificador de MP3 que não pôde ser incluído nesta versão">MP3 <span class="chip">em breve</span></button>
+        <button id="exMp3" title="Exportar só o áudio final (mix completo) em MP3 320 kbps">Exportar áudio (MP3)</button>
         <div class="note">Exportação quadro a quadro: cada quadro só é gravado quando a imagem está pronta, então não entra preto nem tremido. Em PC mais lento ela só demora mais. MP4 H.264 + AAC, compatível com Holyrics, celular e TV.</div>
         <div style="margin-top:6px">
           <div class="sumRow"><span>Duração</span><span id="sumDur">00:00:00:00</span></div>
@@ -1024,7 +1024,7 @@ async function importMedia(folder){
   if(!P)return;folder=typeof folder==='string'?folder:null;S.impFolder=folder;
   if(!FS){$('#fileInput').click();return;}
   try{
-    const hs=await showOpenFilePicker({id:'midia',multiple:true,types:[{description:'Vídeo, imagem ou áudio',accept:{'video/*':['.mp4','.mov','.webm','.mkv','.m4v','.avi','.mts','.m2ts','.ts','.mpg','.mpeg','.vob','.wmv','.flv','.3gp','.mxf','.dv','.mod','.tod'],'image/*':['.png','.jpg','.jpeg','.webp','.gif','.bmp'],'audio/*':['.mp3','.wav','.m4a','.aac','.ogg','.flac','.opus']}}]});
+    const hs=await showOpenFilePicker({id:'midia',multiple:true,types:[{description:'Vídeo, imagem ou áudio',accept:{'video/*':['.mp4','.mov','.webm','.mkv','.m4v','.avi','.mts','.m2ts','.ts','.mpg','.mpeg','.mpe','.m1v','.m2p','.mpv','.m2v','.vob','.wmv','.flv','.3gp','.mxf','.dv','.mod','.tod'],'image/*':['.png','.jpg','.jpeg','.webp','.gif','.bmp'],'audio/*':['.mp3','.wav','.m4a','.aac','.ogg','.flac','.opus','.mp2','.mpa','.mpga','.m2a','.m1a','.wma','.ac3']}}]});
     for(const h of hs)await addMediaFile(await h.getFile(),h,folder);renderOrg();
   }catch(e){if(e.name!=='AbortError')toast('Erro ao importar: '+e.message,true);}
 }
@@ -2270,7 +2270,7 @@ async function finishExport(){
   catch(e){toast('Erro ao salvar: '+e.message,true);}
   $('#expOv').hidden=true;seek(0);
 }
-$('#exMp4').onclick=exportFrames;$('#exWav').onclick=exportWav;
+$('#exMp4').onclick=exportFrames;$('#exWav').onclick=exportWav;$('#exMp3').onclick=exportMp3;
 $('#expCancel').onclick=()=>{if(!S.exporting)return;S.exporting.cancel=true;if(!S.exporting.fast)finishExport();else $('#expSub').textContent='Cancelando…';};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.exporting&&!S.exporting.fast)toast('Atenção: com a janela escondida a exportação pode falhar. Volte para esta aba.',true);});
 
@@ -2754,7 +2754,9 @@ paintExpEye();
 /* =================== 2.1: conversão automática (AVI, MTS, MOV ProRes, MPG…) =================== */
 /* Arquivos que o navegador não lê são convertidos para MP4 (H.264 + AAC) pelo FFmpeg embutido.
    O original não é tocado: a cópia vai para a pasta "Convertidos" do projeto e entra sozinha na pasta Vídeos. */
-const CONV_EXT=/\.(avi|mts|m2ts|ts|mpg|mpeg|m2v|vob|wmv|flv|3gp|mxf|dv|mod|tod|divx|asf)$/i;
+const CONV_EXT=/\.(avi|mts|m2ts|ts|mpg|mpeg|mpe|m1v|m2v|m2p|mpv|vob|wmv|flv|3gp|mxf|dv|mod|tod|divx|asf|mp2|mpa|mpga|m2a|m1a|wma|ac3)$/i;
+/* áudio MPEG e outros formatos de áudio que o navegador não lê: viram MP3 e entram na pasta Áudios */
+const CONV_AUD_EXT=/\.(mp2|mpa|mpga|m2a|m1a|wma|ac3)$/i;
 const FF_VER='0.12.15',CORE_VER='0.12.10';
 const ffCDNs=()=>window.LC_CDN?[window.LC_CDN]:['https://cdn.jsdelivr.net/npm','https://unpkg.com'];
 let FF=null,FFlog=[],FFprog=null;
@@ -2792,7 +2794,7 @@ function enqueueConvert(file,folder,handle){
   runConv();
 }
 function convUI(title){$('#convOv').hidden=false;$('#convTitle').textContent=title;$('#convBar').style.width='0%';$('#convTime').textContent='';$('#convNote').textContent='';$('#convPick').hidden=true;$('#convCancel').hidden=false;}
-function convSub(t){$('#convSub').textContent=t;}
+function convSub(t){$('#convSub').textContent=t;if(!$('#expOv').hidden)$('#expSub').textContent=t;}
 async function convDest(){
   if(!FS)return null;
   const ok=async h=>{try{return(await h.queryPermission({mode:'readwrite'}))==='granted'||(await h.requestPermission({mode:'readwrite'}))==='granted';}catch(e){return false;}};
@@ -2803,14 +2805,15 @@ async function convDest(){
   $('#convPick').hidden=true;$('#convCancel').onclick=()=>{convCancel=true;if(FF){try{FF.terminate();}catch(e){}FF=null;}};
   if(dir)RT.convDir=dir;return dir;
 }
-async function freeName(dir,name){
-  const b=name.replace(/\.[^.]+$/,'');let n=b+'.mp4',i=2;
-  for(;;){try{await dir.getFileHandle(n);n=`${b} (${i++}).mp4`;}catch(e){return n;}}
+async function freeName(dir,name,ext='.mp4'){
+  const b=name.replace(/\.[^.]+$/,'');let n=b+ext,i=2;
+  for(;;){try{await dir.getFileHandle(n);n=`${b} (${i++})${ext}`;}catch(e){return n;}}
 }
 async function runConv(){
   if(convBusy)return;convBusy=true;convCancel=false;
   $('#convCancel').onclick=()=>{convCancel=true;if(FF){try{FF.terminate();}catch(e){}FF=null;}};
   try{
+    while(mp3Busy)await new Promise(r=>setTimeout(r,500));
     while(CQ.length&&!convCancel){
       const job=CQ[0];
       try{await convertOne(job);}
@@ -2832,7 +2835,9 @@ async function convertOne({file,folder}){
   const inp='/in/'+file.name;
   try{
     FFlog=[];await ff.exec(['-hide_banner','-i',inp]);
-    const I=ffInfo(FFlog);if(!I.v)throw new Error('não achei vídeo neste arquivo');
+    const I=ffInfo(FFlog);
+    if(!I.v&&I.a)return await convertAudioOnly(ff,inp,file,folder,dest,I);
+    if(!I.v)throw new Error('não achei vídeo nem áudio neste arquivo');
     const copyV=(I.v==='h264'&&!I.inter&&/yuv420p/.test(I.pix||'yuv420p'));
     const args=['-hide_banner','-y','-i',inp,'-map','0:v:0','-map','0:a:0?'];
     if(copyV)args.push('-c:v','copy');
@@ -2859,6 +2864,84 @@ async function convertOne({file,folder}){
     FFprog=null;try{await ff.unmount('/in');}catch(e){}
   }
 }
+/* MPEG só com som (ou MP2, WMA, AC3…): vira MP3 e entra na pasta Áudios */
+async function convertAudioOnly(ff,inp,file,folder,dest,I){
+  const copy=I.a==='mp3';
+  convSub(copy?'Arquivo só de áudio (MP3 dentro do MPEG) · copiando sem perder qualidade':'Arquivo só de áudio · convertendo para MP3 320 kbps');
+  FFprog=ffProgress(I.dur,$('#convBar'),$('#convTime'));
+  const rc=await ff.exec(['-hide_banner','-y','-i',inp,'-map','0:a:0','-vn',...(copy?['-c:a','copy']:['-c:a','libmp3lame','-b:a','320k']),'/out.mp3']);FFprog=null;
+  if(convCancel)return;
+  if(rc!==0)throw new Error('o conversor não conseguiu ler o áudio deste arquivo');
+  convSub('Salvando a cópia convertida…');
+  const data=await ff.readFile('/out.mp3');try{await ff.deleteFile('/out.mp3');}catch(e){}
+  const blob=new Blob([data],{type:'audio/mpeg'});let outFile,fh=null;
+  if(dest){const nm=await freeName(dest,file.name,'.mp3');fh=await dest.getFileHandle(nm,{create:true});const w=await fh.createWritable();await w.write(blob);await w.close();outFile=await fh.getFile();}
+  else{const nm=file.name.replace(/\.[^.]+$/,'')+'.mp3';outFile=new File([blob],nm,{type:'audio/mpeg',lastModified:Date.now()});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);}
+  const m=await addMediaFile(outFile,fh,'audio',{convertedFrom:file.name},true);
+  if(m)toast(`Era só áudio: convertido para ${outFile.name} e importado na pasta Áudios${dest?' (cópia em '+dest.name+')':''}`);
+}
+function ffProgress(dur,bar,time){
+  const t0=performance.now();
+  return msg=>{const m=/time=\s*([\d:.]+)/.exec(msg);if(!m||!dur)return;const done=secOf(m[1]),p=clamp(done/dur,0,1),el=(performance.now()-t0)/1000,left=p>0.01?el/p-el:0;
+    bar.style.width=(p*100)+'%';time.textContent=`${fmtDur(done)} / ${fmtDur(dur)}${p>0.01?` · faltam ~${fmtDur(left)}`:''}`;};
+}
+
+/* =================== 2.3.5 · Exportar MP3 =================== */
+/* O MP3 é feito pelo mesmo FFmpeg do conversor (LAME, 320 kbps). Baixa o conversor só na primeira vez. */
+let mp3Busy=false;
+async function ffToMp3(src,dur,args){
+  const ff=await getFF();
+  try{await ff.createDir('/mx');}catch(e){}
+  await ff.mount('WORKERFS',src,'/mx');
+  try{
+    FFprog=ffProgress(dur,$('#expBar'),$('#expTime'));
+    const rc=await ff.exec(args);FFprog=null;
+    if(rc!==0)throw new Error('o conversor não conseguiu gerar o MP3');
+    const data=await ff.readFile('/out.mp3');try{await ff.deleteFile('/out.mp3');}catch(e){}
+    return new Blob([data],{type:'audio/mpeg'});
+  }finally{FFprog=null;try{await ff.unmount('/mx');}catch(e){}}
+}
+function mp3Start(title,sub){
+  if(convBusy){toast('Espere a conversão de arquivos terminar e tente de novo',true);return false;}
+  if(mp3Busy)return false;mp3Busy=true;pause();expUI(title,sub);
+  $('#expCancel').hidden=false;return true;
+}
+$('#expCancel').addEventListener('click',()=>{if(!mp3Busy)return;mp3Busy='cancel';$('#expSub').textContent='Cancelando…';if(FF){try{FF.terminate();}catch(e){}FF=null;}});
+function mp3End(){const c=mp3Busy==='cancel';mp3Busy=false;$('#expOv').hidden=true;return c;}
+async function exportMp3(){
+  if(!P)return;if(projDur()<=0){toast('A timeline está vazia',true);return;}
+  const base=safeFile(P.name)+(hasIO()?' (trecho)':'');
+  let fh=null;try{fh=await pickOut(base+'.mp3','Áudio MP3','audio/mpeg','.mp3');}catch(e){if(e.name==='AbortError')return;}
+  if(!mp3Start('Exportando áudio MP3…','Mixando todas as faixas.'))return;
+  try{
+    const [ra,rb]=exRange();const {buf,missing}=await renderMix(t=>$('#expSub').textContent=t,ra,rb);
+    if(mp3Busy==='cancel')throw 0;
+    $('#expSub').textContent='Codificando MP3 320 kbps…';
+    const blob=await ffToMp3({blobs:[{name:'mix.wav',data:wavBlob(buf)}]},buf.duration,['-hide_banner','-y','-i','/mx/mix.wav','-c:a','libmp3lame','-b:a','320k','/out.mp3']);
+    if(mp3Busy==='cancel')throw 0;
+    $('#expBar').style.width='100%';
+    const name=await writeOut(fh,blob,base+'.mp3');
+    toast('Áudio exportado: '+name);if(missing.length)toast('Sem áudio (arquivo grande ou ilegível): '+missing.join(', '),true);
+  }catch(e){if(mp3Busy!=='cancel'&&e)toast('Erro na exportação do MP3: '+(e.message||e),true);}
+  if(mp3End())toast('Exportação cancelada');
+}
+/* botão direito num vídeo ou áudio da aba Mídia: salva só o som do arquivo em MP3 (sem passar pela timeline) */
+async function mediaToMp3(m){
+  const r=RT.media.get(m.id);if(!r||!r.file){toast('Arquivo indisponível. Vincule a mídia primeiro.',true);return;}
+  const base=m.name.replace(/\.[^.]+$/,'');
+  let fh=null;try{fh=await pickOut(base+'.mp3','Áudio MP3','audio/mpeg','.mp3');}catch(e){if(e.name==='AbortError')return;}
+  if(!mp3Start('Salvando o áudio em MP3…',m.name))return;
+  try{
+    const ext=(/\.[^.]+$/.exec(m.name)||['.mp4'])[0],copy=/\.mp3$/i.test(m.name);
+    const src={blobs:[{name:'in'+ext,data:r.file}]},inp='/mx/in'+ext;
+    const blob=await ffToMp3(src,m.duration,['-hide_banner','-y','-i',inp,'-map','0:a:0','-vn',...(copy?['-c:a','copy']:['-c:a','libmp3lame','-b:a','320k']),'/out.mp3']);
+    if(mp3Busy==='cancel')throw 0;
+    $('#expBar').style.width='100%';
+    const name=await writeOut(fh,blob,base+'.mp3');toast('Áudio salvo: '+name);
+  }catch(e){if(mp3Busy!=='cancel'&&e)toast(`Não deu para tirar o áudio de ${m.name}: ${(e.message||e)==='o conversor não conseguiu gerar o MP3'?'o arquivo não tem som ou o formato não foi lido':(e.message||e)}`,true);}
+  if(mp3End())toast('Cancelado');
+}
+
 async function canPlayVideo(file){
   const url=URL.createObjectURL(file);
   try{await Promise.race([probeVideo(url),new Promise((_,rej)=>setTimeout(()=>rej(new Error('t')),12000))]);return true;}catch(e){return false;}
@@ -3281,7 +3364,8 @@ document.addEventListener('contextmenu',e=>{
   const it=(id,label,dis)=>`<button data-mx="${id}"${dis?' disabled':''}><span>${label}</span><kbd></kbd></button>`;
   $('#ctx').innerHTML=`<div class="ctxHead">${esc(m.name)} · ${n} take(s) na timeline</div>`+
     it('relink',off?'⚠ Vincular mídia…':'Vincular a outro arquivo…')+
-    it('copyname',`Copiar nome do arquivo (buscar no ${/Mac/.test(navigator.platform)?'Finder':'Explorer'})`)+'<hr>'+it('remove',nSel>1?`🗑 Excluir ${nSel} arquivos do projeto…`:'🗑 Excluir arquivo do projeto…');
+    it('copyname',`Copiar nome do arquivo (buscar no ${/Mac/.test(navigator.platform)?'Finder':'Explorer'})`)+
+    (m.type!=='image'?it('mp3','♪ Salvar o áudio em MP3…',off||nSel>1||(m.type==='video'&&m.hasAudio===false)):'')+'<hr>'+it('remove',nSel>1?`🗑 Excluir ${nSel} arquivos do projeto…`:'🗑 Excluir arquivo do projeto…');
   const c=$('#ctx');c.hidden=false;c.dataset.mid=m.id;delete c.dataset.cid;
   c.style.left=clamp(e.clientX,4,innerWidth-c.offsetWidth-6)+'px';c.style.top=clamp(e.clientY,4,innerHeight-c.offsetHeight-6)+'px';
 });
@@ -3289,6 +3373,7 @@ $('#ctx').addEventListener('click',e=>{
   const b=e.target.closest('[data-mx]');if(!b||b.disabled)return;const m=mediaById($('#ctx').dataset.mid);closeCtx();if(!m)return;
   ({relink:()=>relinkOne(m.id),
     copyname:async()=>{try{await navigator.clipboard.writeText(m.name);toast('Nome copiado: '+m.name);}catch(x){toast('Nome do arquivo: '+m.name);}},
+    mp3:()=>mediaToMp3(m),
     remove:()=>deleteMediaFiles()})[b.dataset.mx]();
 });
 function openTlCtx(t,x,y){
@@ -4043,7 +4128,7 @@ function kbZoom(){
 }
 
 /* ---- arrastar arquivos do Finder / Explorer direto para a timeline ---- */
-const kindFolder=f=>{if(CONV_EXT.test(f.name))return'video';const k=kindOf(f);return k==='video'?'video':k==='image'?'image':k==='audio'?'audio':null;};
+const kindFolder=f=>{if(CONV_AUD_EXT.test(f.name))return'audio';if(CONV_EXT.test(f.name))return'video';const k=kindOf(f);return k==='video'?'video':k==='image'?'image':k==='audio'?'audio':null;};
 const hasFiles=e=>!!(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'));
 sc.addEventListener('dragover',e=>{if(S.dragMedia||!P||!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';const d=dropTarget(e);
   $$('.dropHover').forEach(x=>x!==(d&&d.lane)&&x.classList.remove('dropHover'));if(d){d.lane.classList.add('dropHover');showSnapLine(d.t);}else showSnapLine(null);});
@@ -4068,7 +4153,7 @@ sc.addEventListener('drop',async e=>{
   }
   renderOrg();
   if(n)toast(`${n} arquivo(s) na timeline e nas pastas do projeto`);
-  if(conv)toast(`${conv} arquivo(s) em conversão para MP4. Quando terminar, arraste da pasta Vídeos.`);
+  if(conv)toast(`${conv} arquivo(s) em conversão. Quando terminar, arraste da pasta Vídeos (ou Áudios, se for só som).`);
 });
 
 /* ---- miniatura do projeto (para a lista de recentes) ---- */
